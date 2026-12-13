@@ -20,8 +20,8 @@ export const createScan = async (req: Request, res: Response) => {
   }
   const { id, project_id, description, serialized, usdz_path, created_at } = parsed.data;
 
-  // The author is the authenticated user, never a client-supplied value.
-  const author = res.locals.user.email ?? res.locals.user.id;
+  // The author is the authenticated user, never a client-supplied value (scans.author is a uuid).
+  const author = res.locals.user.id;
 
   const { error } = await res.locals.db
     .from('scans')

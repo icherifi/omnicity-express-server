@@ -28,13 +28,18 @@ comment on column public.accounts.approved is
 comment on column public.accounts.shared_project_ids is
   'Project ids this user may read and write in addition to the ones they created. Edit from the Supabase dashboard.';
 
--- Backfill: an account row for every existing auth user that lacks one (already-existing users stay approved).
+-- Backfill: an account row for every existing auth user that lacks one. Existing users with a
+-- confirmed email stay approved; unconfirmed sign-ups wait for an admin like new ones.
 insert into public.accounts ("user", admin, approved)
-select u.id, false, true
+select u.id, false, u.email_confirmed_at is not null
 from auth.users u
 where not exists (select 1 from public.accounts a where a."user" = u.id);
 
 create unique index if not exists accounts_user_key on public.accounts ("user");
+
+-- energy_choices had no link to a project of its own. Deliberately no foreign key: a second
+-- relationship with projects would make the API's energy_choices(...) embed ambiguous.
+alter table public.energy_choices add column if not exists id_project uuid;
 
 -- New auth user -> new accounts row (approved = false).
 create or replace function public.handle_new_user()
@@ -112,6 +117,7 @@ create or replace function public.try_uuid(v text)
 returns uuid
 language plpgsql
 immutable
+set search_path = ''
 as $$
 begin
   return v::uuid;
@@ -122,7 +128,7 @@ $$;
 
 -- Storage path -> access decision. Conventions in use:
 --   project-images : <projectId>/<imageId>
---   documents      : plans-<projectId>/scan-<uuid>.usdz   (written by the iOS app)
+--   documents      : <category>-<projectId>/<file>        (plans, devis, photos, autres; web and iOS)
 --                    staging/<scanId>/preview.png          (written by the server)
 --                    local-models/...                      (server only, never client-readable)
 create or replace function public.can_access_storage_path(bucket text, object_name text)
@@ -139,8 +145,8 @@ begin
   if bucket = 'project-images' then
     return public.can_access_project(public.try_uuid(first));
   elsif bucket = 'documents' then
-    if first like 'plans-%' then
-      return public.can_access_project(public.try_uuid(substr(first, 7)));
+    if first ~ '^(plans|devis|photos|autres)-' then
+      return public.can_access_project(public.try_uuid(substr(first, strpos(first, '-') + 1)));
     elsif first = 'staging' then
       return exists (
         select 1 from public.scans s
@@ -176,7 +182,7 @@ begin
     select schemaname, tablename, policyname
     from pg_policies
     where schemaname = 'public'
-      and tablename in ('projects', 'scans', 'dpe', 'energy', 'energy_choices', 'accounts', 'exports')
+      and tablename in ('projects', 'scans', 'dpe', 'energy_choices', 'accounts', 'exports')
   loop
     execute format('drop policy %I on %I.%I', pol.policyname, pol.schemaname, pol.tablename);
   end loop;
@@ -185,7 +191,6 @@ end $$;
 alter table public.projects       enable row level security;
 alter table public.scans          enable row level security;
 alter table public.dpe            enable row level security;
-alter table public.energy         enable row level security;
 alter table public.energy_choices enable row level security;
 alter table public.accounts       enable row level security;
 alter table public.exports        enable row level security;  -- unused: no policy = no client access
@@ -197,8 +202,11 @@ create policy accounts_select_own on public.accounts
 revoke insert, update, delete on public.accounts from anon, authenticated;
 
 -- projects
+-- The created_by test reads the row itself: can_access_project() cannot see a row that the
+-- running INSERT is creating, so "insert ... returning" would be refused without it.
 create policy projects_select on public.projects
-  for select to authenticated using (public.can_access_project(id));
+  for select to authenticated
+  using ((created_by = auth.uid() and public.is_approved()) or public.can_access_project(id));
 create policy projects_insert on public.projects
   for insert to authenticated with check (created_by = auth.uid() and public.is_approved());
 create policy projects_update on public.projects
@@ -237,15 +245,12 @@ create policy scans_all on public.scans
   using (public.can_access_project(project_id))
   with check (public.can_access_project(project_id));
 
--- per-project result tables (id_project)
+-- per-project result tables (id_project). dpe.id_project is text and holds some legacy
+-- non-uuid values: those rows belong to no project and stay invisible to clients.
 create policy dpe_all on public.dpe
   for all to authenticated
-  using (public.can_access_project(id_project))
-  with check (public.can_access_project(id_project));
-create policy energy_all on public.energy
-  for all to authenticated
-  using (public.can_access_project(id_project))
-  with check (public.can_access_project(id_project));
+  using (public.can_access_project(public.try_uuid(id_project)))
+  with check (public.can_access_project(public.try_uuid(id_project)));
 create policy energy_choices_all on public.energy_choices
   for all to authenticated
   using (public.can_access_project(id_project))
@@ -255,7 +260,6 @@ create policy energy_choices_all on public.energy_choices
 create index if not exists projects_created_by_idx on public.projects (created_by);
 create index if not exists scans_project_id_idx on public.scans (project_id);
 create index if not exists dpe_id_project_idx on public.dpe (id_project);
-create index if not exists energy_id_project_idx on public.energy (id_project);
 create index if not exists energy_choices_id_project_idx on public.energy_choices (id_project);
 
 -- ---------------------------------------------------------------------------
