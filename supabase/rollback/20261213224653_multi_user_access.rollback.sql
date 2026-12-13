@@ -1,4 +1,4 @@
--- EMERGENCY ROLLBACK ONLY for 20261118000000_multi_user_access.sql.
+-- EMERGENCY ROLLBACK ONLY for 20261213224653_multi_user_access.sql.
 -- Restores the access rules as they were before it, which left the public tables OPEN to anyone
 -- holding the anon key. Use only to get the previous API version working again, briefly.
 -- The added columns (accounts.approved, accounts.shared_project_ids, energy_choices.id_project)

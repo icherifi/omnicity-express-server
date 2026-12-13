@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 
 // Scans belong to a project: access is decided by row level security through
-// can_access_project(project_id). See supabase/migrations/20261118000000_multi_user_access.sql.
+// can_access_project(project_id). See supabase/migrations/20261213224653_multi_user_access.sql.
 
 const createScanPayload = z.object({
   id: z.union([z.number(), z.string()]).optional(),

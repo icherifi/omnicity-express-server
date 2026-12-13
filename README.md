@@ -28,5 +28,5 @@ All of this is done from the Supabase dashboard (Table editor > `accounts`); the
   `id` to that user's `accounts.shared_project_ids` array. Remove it from the array to stop sharing.
 - A project is otherwise only visible to the user in `projects.created_by`.
 - Access rules live in the database (`can_access_project()` + row level security, see
-  `supabase/migrations/20261118000000_multi_user_access.sql`); the API queries as the calling user, so they
+  `supabase/migrations/20261213224653_multi_user_access.sql`); the API queries as the calling user, so they
   apply everywhere. SQL tests: `supabase/tests/`. API tests: `npm test`.
