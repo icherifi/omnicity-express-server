@@ -1,6 +1,5 @@
+import { iziAuthHeader } from "../utils/env";
 const IZI_API_URL     = "https://qr.izi-by-edf.fr/api/socle/qr";
-// Set IZI_AUTH_TOKEN (the full "Bearer ..." header value) in the environment; never commit it.
-const IZI_AUTH_TOKEN = process.env.IZI_AUTH_TOKEN ?? "";
 
 export interface StepResponse {
   nextStep: {
@@ -19,21 +18,12 @@ export interface StepAnswer {
   answer: number | number[];
 }
 
-function assertTokenPresent() {
-  if (!IZI_AUTH_TOKEN) {
-    throw new Error(
-      "IZI_AUTH_TOKEN is not set – please provide it as an environment variable"
-    );
-  }
-}
-
 function izifetch(path: string, init?: RequestInit) {
-  assertTokenPresent();
   return fetch(`${IZI_API_URL}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
-      Authorization: IZI_AUTH_TOKEN,
+      Authorization: iziAuthHeader(),
       ...(init?.headers ?? {}),
     },
   });
