@@ -1,7 +1,7 @@
 # syntax = docker/dockerfile:1
 
-# Adjust NODE_VERSION as desired
-ARG NODE_VERSION=20.18.0
+# Adjust NODE_VERSION as desired (@supabase/supabase-js needs Node 22 or later)
+ARG NODE_VERSION=22.14.0
 FROM node:${NODE_VERSION}-slim AS base
 
 LABEL fly_launch_runtime="Node.js"
